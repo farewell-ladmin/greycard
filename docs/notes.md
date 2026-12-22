@@ -1022,3 +1022,4 @@ in its section; the roadmap and the changelog only point at it.
 - [§1008. The profiled denoise faster on the GPU](notes/1008-the-profiled-denoise-faster-on-the-gpu.md) (2026-12-21)
 - [§1009. The open frame's thumbnail with a film on](notes/1009-the-open-frames-thumbnail-with-a-film-on.md) (2026-12-21)
 - [§1013. The Light sliders over a film's print](notes/1013-the-light-sliders-over-a-films-print.md) (2026-12-21)
+- [§1014. The remove's memory given back before a film's print](notes/1014-the-removes-memory-before-a-films-print.md) (2026-12-22)
