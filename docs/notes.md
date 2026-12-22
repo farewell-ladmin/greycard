@@ -1021,3 +1021,4 @@ in its section; the roadmap and the changelog only point at it.
 - [§1007. Alt with the wheel or the side buttons steps the frames](notes/1007-alt-with-the-wheel-or-the-side-buttons-steps-the-frames.md) (2026-12-21)
 - [§1008. The profiled denoise faster on the GPU](notes/1008-the-profiled-denoise-faster-on-the-gpu.md) (2026-12-21)
 - [§1009. The open frame's thumbnail with a film on](notes/1009-the-open-frames-thumbnail-with-a-film-on.md) (2026-12-21)
+- [§1013. The Light sliders over a film's print](notes/1013-the-light-sliders-over-a-films-print.md) (2026-12-21)
