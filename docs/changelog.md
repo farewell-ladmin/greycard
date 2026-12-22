@@ -21,7 +21,7 @@ this development possible! It is immensely exciting to see this become
 much more than a solo project.
 
 Questions and chat are welcome on
-[Discord](https://discord.gg/ug3eJ5a9Jx).
+[Discord](https://discord.gg/ug3eJ5a9Jx) as well as on GitHub as always.
 
 ### Interface
 
