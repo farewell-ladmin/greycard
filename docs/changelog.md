@@ -3,7 +3,7 @@
 What's new in each version, newest first. Each item links to the
 design note behind it.
 
-## 0.15.0
+## 0.15.0, 2026-12-22
 
 The biggest and most anticipated release of greycard yet. The interface
 is reworked: the modules sit on a strip at the left, with room for more
