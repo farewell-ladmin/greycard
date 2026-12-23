@@ -233,7 +233,8 @@ screen, so they stay in place as you switch
 In Compare on **Developed**, each frame is drawn from the picture
 greycard keeps of its edit, made in the background as the grid's
 are; the camera's JPEG stands in until it is. A frame with no edit
-shows the camera's JPEG, as its thumbnail does. At 1:1 every frame is
+is developed too, as Develop would open it, though its thumbnail
+stays the camera's. At 1:1 every frame is
 drawn from the camera's JPEG: the developed picture is only the size
 of the view.
 
