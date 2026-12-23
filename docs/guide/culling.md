@@ -233,10 +233,12 @@ screen, so they stay in place as you switch
 In Compare on **Developed**, each frame is drawn from the picture
 greycard keeps of its edit, made in the background as the grid's
 are; the camera's JPEG stands in until it is. A frame with no edit
-is developed too, as Develop would open it, though its thumbnail
-stays the camera's. At 1:1 every frame is
-drawn from the camera's JPEG: the developed picture is only the size
-of the view.
+is developed as Develop would open it, and the camera's JPEG stands
+in until that picture is made. With the thumbnail cache off
+(**Keep up to** at 0 in Settings) there is nowhere to keep that
+picture, and the frame stays on the camera's JPEG. Zoomed in past its
+fit, a frame is drawn from the camera's full JPEG: the developed
+picture is only the size of the view.
 
 ### In the Loupe and Compare
 
@@ -251,13 +253,15 @@ greycard has indexed the folder.
   **Previous or next frame**. With **Alt** (Option on a Mac) held,
   they do it whatever that is set to, and so does the wheel over the
   picture, a frame a click: up for the previous, down for the next.
-  Add **Shift** to add each frame to the selection.
+  Add **Shift** to add each frame to the selection. **Alt** does the
+  same in Develop.
 - **Space** zooms to 1:1 to check focus, and back. On a CR3, CR2,
   NEF, ARW, RAF, RW2, ORF, or ORI raw it
   zooms where the camera focused, when the file says where; **Z**
-  does the same at 3:1. At 1:1 in Compare, and in the Loupe on
-  **Camera JPEG**, you see the camera's full JPEG, versions of one
-  frame excepted.
+  does the same at 3:1. A frame zoomed in past its fit in Compare,
+  and the Loupe on **Camera JPEG**, show the camera's full JPEG,
+  versions of one frame excepted. On **Developed** a Compare frame
+  shows its developed picture again at its fit.
 - On the camera's JPEG the zoom stays as you move between frames, and
   a frame of another size opens centered; **Developed** opens each
   frame at fit or fill, whichever you chose last. With **Settings > Interface > Keep the zoom between
@@ -597,3 +601,4 @@ A mouse's back and forward side buttons do the same, in every module
 and view. To have them move between frames in the Loupe and Compare
 instead, set [Mouse side buttons](settings.md#mouse-side-buttons) to
 **Previous or next frame**, or hold **Alt** as you press them.
+**Alt** makes them move between frames in Develop too.
