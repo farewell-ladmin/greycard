@@ -468,6 +468,9 @@ pub(crate) fn leave_cull(st: &mut State, app: &App, worker: &Worker, with: Optio
     }
     app.set_culling(false);
     app.set_compare_developed(false);
+    // One frame from here: the developed Loupe, which Library may come
+    // back to, leaves the count as it finds it.
+    app.set_compare(1);
     app.set_panel_tab(cull.tab_kept.clone());
     sync_rows(&st.culling.compare_tiles, Vec::new());
     tracing::info!("culling: off");

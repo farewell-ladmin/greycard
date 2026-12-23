@@ -10106,6 +10106,54 @@ fn compare_on_developed_draws_the_edits_and_goes_back_to_the_developed_loupe() {
     assert!(!app.get_compare_developed());
 }
 
+/// Compare on Developed left for Develop: Library comes back to the
+/// developed Loupe and its switch says so, and the switch's Compare
+/// opens it again.
+#[test]
+fn library_after_compare_on_developed_and_develop_is_the_loupe() {
+    let (app, state, _worker) = modes_window();
+    crate::testing::open_loupe(&app);
+    pick_picture(&app, "developed");
+    press(&app, "c");
+    crate::testing::settle(&app);
+    assert_eq!(app.get_library_view(), "compare");
+    app.invoke_workspace_asked("develop".into());
+    crate::testing::settle(&app);
+    assert_eq!(seen(&app, &state), Seen::Develop);
+    app.invoke_workspace_asked("library".into());
+    crate::testing::settle(&app);
+    assert_eq!(seen(&app, &state), Seen::CullDeveloped);
+    assert_eq!(app.get_library_view(), "loupe");
+    crate::testing::all_by_id(&app, "ViewSwitch::compare-item")[0]
+        .invoke_accessible_default_action();
+    crate::testing::settle(&app);
+    assert_eq!(app.get_library_view(), "compare");
+    assert_eq!(seen(&app, &state), Seen::CullCamera);
+    assert_eq!(tiles_and_open(&state).0.len(), 2);
+    assert!(app.get_compare_developed());
+}
+
+/// Back from Develop to Compare on Developed shows its two frames.
+#[test]
+fn back_from_develop_opens_compare_on_developed_again() {
+    let (app, state, _worker) = modes_window();
+    crate::panel::visited::placed(&mut state.borrow_mut(), "/photos");
+    crate::testing::open_loupe(&app);
+    pick_picture(&app, "developed");
+    press(&app, "c");
+    crate::testing::settle(&app);
+    assert_eq!(app.get_screen(), "library/compare");
+    app.invoke_workspace_asked("develop".into());
+    crate::testing::settle(&app);
+    assert_eq!(app.get_screen(), "develop/");
+    app.invoke_visit(true);
+    crate::testing::settle(&app);
+    assert_eq!(app.get_screen(), "library/compare");
+    assert_eq!(seen(&app, &state), Seen::CullCamera);
+    assert_eq!(tiles_and_open(&state).0.len(), 2);
+    assert!(app.get_compare_developed());
+}
+
 /// VIEW's Picture row says which picture the Loupe shows, and the
 /// other option shows the other one.
 #[test]
