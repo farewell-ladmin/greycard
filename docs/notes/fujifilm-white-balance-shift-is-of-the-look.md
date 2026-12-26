@@ -62,6 +62,15 @@ fixed, and a recipe named without its shift. The step from schema 42
 or not, and the next pass over a folder reads its maker notes again.
 Nothing else of a file is read.
 
+## The fit version is 5
+
+A new fit from fewer frames than the look it would replace leaves that
+look alone, and a group split by its shifts has fewer frames than the
+mixed one had. Raising `FIT_VERSION` lets the next fit replace a look
+from before this whatever its frames, as §890 did for lifted frames. It
+does so for every maker's looks. `STALE_FIT` stays 2, so no look is
+flagged for a refit.
+
 ## Adding a body to the list
 
 A body goes on when its gains are seen to move with the shift: two
