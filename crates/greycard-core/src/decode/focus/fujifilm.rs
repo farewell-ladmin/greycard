@@ -50,7 +50,12 @@ const FUJI_EYES: [i64; 7] = [2, 3, 9, 17, 18, 21, 22];
 const TAG_PIXEL_X: u16 = 0xa002;
 const TAG_PIXEL_Y: u16 = 0xa003;
 /// The RAF metadata's cropped size, height then width.
-const RAF_CROPPED_SIZE: u16 = 0x111;
+pub(in crate::decode) const RAF_CROPPED_SIZE: u16 = 0x111;
+/// The RAF metadata's crop origin, top then left.
+pub(in crate::decode) const RAF_CROP_TOP_LEFT: u16 = 0x110;
+/// The RAF metadata's aspect ratio as chosen in camera, down then
+/// across (3 and 4 for 4:3, 24 and 65 for 65:24).
+pub(in crate::decode) const RAF_ASPECT_RATIO: u16 = 0x115;
 /// The most entries a RAF's metadata is walked for.
 const RAF_MAX_ENTRIES: u32 = 256;
 /// The RAF header: the magic, then at 0x54 the JPEG's offset and
@@ -168,24 +173,37 @@ fn middle((x, y): (f64, f64), (w, h): (f64, f64)) -> bool {
     (2.0 * x - w).abs() <= 2.0 && (2.0 * y - h).abs() <= 2.0
 }
 
-/// The raw's cropped size, width and height, from the RAF's metadata:
-/// a big-endian count, then entries of a tag, a size, and the data.
+/// The raw's cropped size, width and height, from the RAF's metadata.
 /// `None` where the metadata does not say. `header` is the file's first
 /// [`RAF_HEAD`] bytes.
 pub(in crate::decode) fn raf_cropped_size(
     file: &mut (impl Read + Seek),
     header: &[u8],
 ) -> Result<Option<(f64, f64)>> {
+    let [size] = raf_pairs(file, header, [RAF_CROPPED_SIZE])?;
+    Ok(size.and_then(|[h, w]| (w > 0 && h > 0).then(|| (f64::from(w), f64::from(h)))))
+}
+
+/// The two 16-bit words of each of `tags` in the RAF's metadata, the
+/// first entry of each: a big-endian count, then entries of a tag, a
+/// size, and the data. `None` for a tag the metadata lacks or gives
+/// another size. `header` is the file's first [`RAF_HEAD`] bytes.
+pub(in crate::decode) fn raf_pairs<const N: usize>(
+    file: &mut (impl Read + Seek),
+    header: &[u8],
+    tags: [u16; N],
+) -> Result<[Option<[u16; 2]>; N]> {
+    let mut found = [None; N];
     let (at, len) = (be_u32_at(header, 0x5C), be_u32_at(header, 0x60));
     let end = at + len;
     let mut word = [0u8; 4];
     file.seek(SeekFrom::Start(at))?;
     if read_up_to(file, &mut word)? < 4 {
-        return Ok(None);
+        return Ok(found);
     }
     let mut pos = at + 4;
     for _ in 0..u32::from_be_bytes(word).min(RAF_MAX_ENTRIES) {
-        if pos + 4 > end {
+        if pos + 4 > end || found.iter().all(Option::is_some) {
             break;
         }
         file.seek(SeekFrom::Start(pos))?;
@@ -194,18 +212,26 @@ pub(in crate::decode) fn raf_cropped_size(
         }
         let tag = u16::from_be_bytes([word[0], word[1]]);
         let size = u64::from(u16::from_be_bytes([word[2], word[3]]));
-        if tag == RAF_CROPPED_SIZE && size == 4 && pos + 8 <= end {
+        let wanted = tags
+            .iter()
+            .position(|&t| t == tag)
+            .filter(|&i| found[i].is_none());
+        if let Some(i) = wanted
+            && size == 4
+            && pos + 8 <= end
+        {
             let mut v = [0u8; 4];
             if read_up_to(file, &mut v)? < 4 {
                 break;
             }
-            let h = u16::from_be_bytes([v[0], v[1]]);
-            let w = u16::from_be_bytes([v[2], v[3]]);
-            return Ok((w > 0 && h > 0).then(|| (f64::from(w), f64::from(h))));
+            found[i] = Some([
+                u16::from_be_bytes([v[0], v[1]]),
+                u16::from_be_bytes([v[2], v[3]]),
+            ]);
         }
         pos += 4 + size;
     }
-    Ok(None)
+    Ok(found)
 }
 
 #[cfg(test)]

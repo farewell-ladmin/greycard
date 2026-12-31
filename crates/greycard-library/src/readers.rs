@@ -114,7 +114,7 @@ const READER_VERSIONS: &[Reader] = &[
     reader("maker-note", &[], Fills::MakerNote, "maker IS NOT NULL"),
     reader(
         "maker-note fujifilm",
-        &[],
+        &["the camera's frame of a RAF shot at another aspect ratio"],
         Fills::MakerNote,
         "lower(name) LIKE '%.raf'",
     ),

@@ -55,7 +55,9 @@ mod olympus;
 mod panasonic;
 mod sony;
 
-pub(super) use fujifilm::{RAF_HEAD, raf_cropped_size};
+pub(super) use fujifilm::{
+    RAF_ASPECT_RATIO, RAF_CROP_TOP_LEFT, RAF_CROPPED_SIZE, RAF_HEAD, raf_cropped_size, raf_pairs,
+};
 
 /// The maker note's CameraSettings, whose element 7 is FocusMode.
 const CANON_CAMERA_SETTINGS: u16 = 0x0001;

@@ -502,8 +502,8 @@ pub fn dng_start_path(path: impl AsRef<Path>) -> DngStart {
 /// samples, that the photographer framed in camera (an aspect ratio
 /// chosen on the body), when the file keeps more of the sensor than
 /// that. `None` when the file does not say or the frame is all of it.
-/// Read from the maker note with no decode; Olympus and OM System are
-/// the makers read.
+/// Read from the maker note with no decode, for Olympus and OM System,
+/// and from a RAF's own metadata for Fujifilm.
 ///
 /// As the decode takes it: not where the decoder says it develops
 /// another size than the note's valid area ([`Stance::size`]), so what
@@ -564,9 +564,9 @@ pub fn exposure_bracket_path(path: impl AsRef<Path>) -> Result<Option<bool>> {
 const SEQUENCE_EXTENSIONS: [&str; 2] = ["orf", "ori"];
 
 /// The extensions of the raws [`camera_frame_path`] can find a frame in:
-/// Olympus's and OM System's, and a DNG with a transparency mask (a
-/// merged panorama's). Another maker read later adds its own.
-const FRAMED_EXTENSIONS: [&str; 3] = ["orf", "ori", "dng"];
+/// Olympus's and OM System's, Fujifilm's, and a DNG with a transparency
+/// mask (a merged panorama's). Another maker read later adds its own.
+const FRAMED_EXTENSIONS: [&str; 4] = ["orf", "ori", "raf", "dng"];
 
 /// Whether the file at `path` may decode with a saturation level above
 /// its white ([`crate::raw::Levels::saturation`]), by its name alone: a

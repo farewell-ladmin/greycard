@@ -80,7 +80,9 @@ use ::rawler::formats::bmff::{BmffError, FileBox};
 use ::rawler::formats::tiff::reader::TiffReader;
 use ::rawler::formats::tiff::{IFD, Value};
 
-use super::focus::{RAF_HEAD, raf_cropped_size};
+use super::focus::{
+    RAF_ASPECT_RATIO, RAF_CROP_TOP_LEFT, RAF_CROPPED_SIZE, RAF_HEAD, raf_cropped_size, raf_pairs,
+};
 use super::rawler_backend::{RAF_MAGIC, be_u32_at, guarded, half_copy_at};
 use crate::error::{Error, Result};
 use crate::raw::{CameraFrame, Rect};
@@ -4104,14 +4106,19 @@ pub(super) const OLYMPUS_ASPECT_FRAME: u16 = 0x1113;
 /// The camera's frame of the raw read from `file`, in sensor samples:
 /// `None` for a maker whose frame is not read, a note that does not
 /// say, a frame that is the whole valid area, and one that does not lie
-/// inside it. A DNG's is the frame its transparency mask asks for
+/// inside it. A RAF's is the aspect ratio its metadata records
+/// (`fujifilm_frame`). A DNG's is the frame its transparency mask asks for
 /// (`transparency::dng_frame`: a merged panorama's), none for one
 /// without a mask.
 pub(crate) fn frame_stream(mut file: impl Read + Seek) -> Result<Option<CameraFrame>> {
     // From the start, wherever a reader before this one left it.
     file.seek(SeekFrom::Start(0))?;
-    let mut head = [0u8; 2];
-    if read_up_to(&mut file, &mut head)? < 2 || !(head == *b"II" || head == *b"MM") {
+    let mut head = [0u8; RAF_HEAD];
+    let read = read_up_to(&mut file, &mut head)?;
+    if read == RAF_HEAD && head.starts_with(RAF_MAGIC) {
+        return fujifilm_frame(&mut file, &head);
+    }
+    if read < 2 || !(head[..2] == *b"II" || head[..2] == *b"MM") {
         return Ok(None);
     }
     file.seek(SeekFrom::Start(0))?;
@@ -4175,6 +4182,88 @@ pub(crate) fn frame_stream(mut file: impl Read + Seek) -> Result<Option<CameraFr
             orientation,
         }),
     )
+}
+
+// Fujifilm's frame. A RAF keeps the sensor's whole picture whatever
+// aspect ratio was chosen in camera, and its metadata (at the header's
+// 0x5C) records the choice: RawImageAspectRatio (0x115), down then
+// across, beside the picture's own rectangle RawImageCropTopLeft
+// (0x110, top then left) and RawImageCroppedSize (0x111, height then
+// width), which is the crop rawler develops. No rectangle is written
+// for the choice; the camera's JPEG is the largest of that ratio about
+// the picture's middle (measured on a GFX 50R: 6192 by 6192 at 1:1 and
+// 8256 by 3048 at 65:24 of an 8256 by 6192 picture, each centered to
+// the pixel). The tag names are ExifTool's (`FujiFilm.pm`, its RAF
+// table). A body's crop modes (the 35mm format mode of a GFX, the
+// sports finder) cut the raw itself and are no frame.
+
+/// The camera's frame of a RAF, `header` its first [`RAF_HEAD`] bytes:
+/// `None` where the metadata lacks the picture's rectangle or the
+/// ratio, and where the ratio is the picture's own. The orientation is
+/// the embedded JPEG's.
+fn fujifilm_frame(file: &mut (impl Read + Seek), header: &[u8]) -> Result<Option<CameraFrame>> {
+    let pairs = raf_pairs(
+        file,
+        header,
+        [RAF_CROP_TOP_LEFT, RAF_CROPPED_SIZE, RAF_ASPECT_RATIO],
+    )?;
+    let [
+        Some([top, left]),
+        Some([height, width]),
+        Some([down, across]),
+    ] = pairs
+    else {
+        return Ok(None);
+    };
+    let area = Rect {
+        x: usize::from(left),
+        y: usize::from(top),
+        width: usize::from(width),
+        height: usize::from(height),
+    };
+    let Some(frame) = ratio_frame(area, usize::from(across), usize::from(down)) else {
+        return Ok(None);
+    };
+    let head = jpeg_head(file, be_u32_at(header, 0x54), be_u32_at(header, 0x58))?;
+    let orientation = jpeg_exif(&head)
+        .and_then(|exif| {
+            let mut tiff = Tiff::new(Cursor::new(exif)).ok()?;
+            let (ifd0, _) = tiff_ifd0(&mut tiff).ok()?;
+            int_tag(&mut tiff, &ifd0, TAG_ORIENTATION)
+        })
+        .and_then(|o| u16::try_from(o).ok())
+        .and_then(crate::raw::Orientation::from_exif)
+        .unwrap_or_default();
+    Ok(Some(CameraFrame {
+        area,
+        frame,
+        orientation,
+    }))
+}
+
+/// The largest rectangle `across` to `down` about the middle of
+/// `area`, its cut side an even number of samples: `None` for a ratio
+/// or an area of nothing, and where that is the whole area.
+fn ratio_frame(area: Rect, across: usize, down: usize) -> Option<Rect> {
+    if across == 0 || down == 0 || area.width == 0 || area.height == 0 {
+        return None;
+    }
+    // The area's own ratio, before any rounding: an odd side is not
+    // cut by a sample for it.
+    if across * area.height == down * area.width {
+        return None;
+    }
+    let (width, height) = if across * area.height > down * area.width {
+        (area.width, (area.width * down / across) & !1)
+    } else {
+        ((area.height * across / down) & !1, area.height)
+    };
+    (width > 0 && height > 0 && (width, height) != (area.width, area.height)).then(|| Rect {
+        x: area.x + (area.width - width) / 2,
+        y: area.y + (area.height - height) / 2,
+        width,
+        height,
+    })
 }
 
 /// Whether the raw read from `file` is a DNG another program merged
@@ -7883,6 +7972,154 @@ pub(crate) mod tests {
         );
         assert_eq!(read(dng), None);
         assert_eq!(read(b"\0\0\0\x0cftypcrx ".to_vec()), None);
+    }
+
+    /// A RAF with `jpeg` embedded and `entries` as its metadata, each a
+    /// tag and its two words.
+    fn raf_framed(jpeg: &[u8], entries: &[(u16, [u16; 2])]) -> Vec<u8> {
+        let mut raf = vec![0u8; RAF_HEAD];
+        raf[..RAF_MAGIC.len()].copy_from_slice(RAF_MAGIC);
+        let mut section = (entries.len() as u32).to_be_bytes().to_vec();
+        for (tag, [a, b]) in entries {
+            section.extend(tag.to_be_bytes());
+            section.extend(4u16.to_be_bytes());
+            section.extend(a.to_be_bytes());
+            section.extend(b.to_be_bytes());
+        }
+        let words = [
+            RAF_HEAD as u32,
+            jpeg.len() as u32,
+            (RAF_HEAD + jpeg.len()) as u32,
+            section.len() as u32,
+        ];
+        for (at, word) in (0x54..).step_by(4).zip(words) {
+            raf[at..at + 4].copy_from_slice(&word.to_be_bytes());
+        }
+        raf.extend(jpeg);
+        raf.extend(section);
+        raf
+    }
+
+    /// A GFX 50R's RAF, its picture 8256 by 6192 at (12, 8), shot at
+    /// the ratio `across` to `down` (none left out).
+    fn gfx_raf(ratio: Option<(u16, u16)>, orientation: u16) -> Vec<u8> {
+        let jpeg = ext_test_jpeg(
+            "FUJIFILM",
+            "GFX 50R",
+            None,
+            orientation,
+            None,
+            None,
+            fuji_note(&[]),
+            None,
+            (4000, 3000),
+        );
+        let mut entries = vec![
+            (0x100, [6210, 9216]),
+            (RAF_CROP_TOP_LEFT, [8, 12]),
+            (RAF_CROPPED_SIZE, [6192, 8256]),
+        ];
+        entries.extend(ratio.map(|(across, down)| (RAF_ASPECT_RATIO, [down, across])));
+        raf_framed(&jpeg, &entries)
+    }
+
+    /// A RAF shot at 1:1 or 65:24 on the 4:3 sensor reads as the
+    /// picture's middle square or band, where the camera's JPEG of it
+    /// lies (6192 by 6192 and 8256 by 3048 from a GFX 50R), with the
+    /// embedded JPEG's orientation; the ratio is the sensor's, across
+    /// then down, however the body was held.
+    #[test]
+    fn a_raf_shot_at_a_ratio_reads_as_that_part_of_the_picture() {
+        let area = Rect {
+            x: 12,
+            y: 8,
+            width: 8256,
+            height: 6192,
+        };
+        let read = |ratio, orientation| {
+            let c = frame_stream(Cursor::new(gfx_raf(ratio, orientation))).unwrap()?;
+            assert_eq!(c.area, area);
+            Some((c.frame, c.orientation))
+        };
+        let upright = crate::raw::Orientation::default();
+        assert_eq!(
+            read(Some((1, 1)), 1),
+            Some((
+                Rect {
+                    x: 12 + 1032,
+                    y: 8,
+                    width: 6192,
+                    height: 6192,
+                },
+                upright
+            ))
+        );
+        let band = Rect {
+            x: 12,
+            y: 8 + 1572,
+            width: 8256,
+            height: 3048,
+        };
+        assert_eq!(read(Some((65, 24)), 1), Some((band, upright)));
+        assert_eq!(
+            read(Some((65, 24)), 8),
+            Some((band, crate::raw::Orientation::from_exif(8).unwrap()))
+        );
+        // On the stream the style reader read first, as the index
+        // reads a raw's head once for both.
+        let mut stream = Cursor::new(gfx_raf(Some((65, 24)), 1));
+        read_stream(&mut stream).unwrap();
+        assert_eq!(
+            frame_stream(&mut stream).unwrap().map(|c| c.frame),
+            Some(band)
+        );
+        // The sensor's own ratio, no ratio, and a ratio of nothing: no
+        // frame.
+        assert_eq!(read(Some((4, 3)), 1), None);
+        assert_eq!(read(None, 1), None);
+        assert_eq!(read(Some((0, 1)), 1), None);
+        assert_eq!(read(Some((1, 0)), 1), None);
+    }
+
+    /// A RAF whose metadata lacks the picture's rectangle has no frame,
+    /// and neither has one a crop mode cut to the ratio it was shot at
+    /// (a GFX's 35mm format mode: 6768 by 4512, 3:2).
+    #[test]
+    fn a_raf_without_its_rectangle_or_cut_to_its_ratio_has_no_frame() {
+        let frame = |entries: &[(u16, [u16; 2])]| {
+            frame_stream(Cursor::new(raf_framed(&[], entries)))
+                .unwrap()
+                .map(|c| c.frame)
+        };
+        assert_eq!(frame(&[(RAF_ASPECT_RATIO, [1, 1])]), None);
+        assert_eq!(
+            frame(&[(RAF_CROPPED_SIZE, [6192, 8256]), (RAF_ASPECT_RATIO, [1, 1])]),
+            None
+        );
+        let cut = [
+            (RAF_CROP_TOP_LEFT, [8, 12]),
+            (RAF_CROPPED_SIZE, [4512, 6768]),
+            (RAF_ASPECT_RATIO, [2, 3]),
+        ];
+        assert_eq!(frame(&cut), None);
+        // An odd side at its own ratio is not cut to an even one.
+        let odd = [
+            (RAF_CROP_TOP_LEFT, [8, 12]),
+            (RAF_CROPPED_SIZE, [6001, 6001]),
+            (RAF_ASPECT_RATIO, [1, 1]),
+        ];
+        assert_eq!(frame(&odd), None);
+        // With no JPEG to say how it was held, a frame all the same.
+        let square = [cut[0], cut[1], (RAF_ASPECT_RATIO, [1, 1])];
+        assert_eq!(
+            frame(&square),
+            Some(Rect {
+                x: 12 + 1128,
+                y: 8,
+                width: 4512,
+                height: 4512,
+            })
+        );
     }
 
     /// With `GREYCARD_FRAME_FILE` a raw: its camera frame, printed, for
